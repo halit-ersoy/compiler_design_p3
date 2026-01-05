@@ -6,86 +6,86 @@
 
 ---
 
-## 1. Proje Özeti
-Bu proje, **MiniC** adında basitleştirilmiş bir C dili için yazılmış uçtan uca bir derleyicidir. Kaynak kodu okur, analiz eder ve kendi geliştirdiğim **Yığın Tabanlı Sanal Makine (Stack-Based VM)** üzerinde çalışan bytecode üretip çalıştırır.
+## 1. Proje Özeti ve Mimarisi
+Bu proje, C dilinin basitleştirilmiş bir alt kümesi olan **MiniC** dili için geliştirilmiş uçtan uca bir derleyicidir. Proje, kaynak kodu okur, sözcük ve sözdizimi analizlerini yapar ve kendi tasarladığım **Yığın Tabanlı Sanal Makine (Stack-Based VM)** üzerinde çalışacak bytecode üretir.
 
-**Akış Şeması:**
+**Derleme Hattı (Pipeline):**
 `Source Code` -> `Lexer` -> `Parser` -> `AST` -> `Code Generator` -> `Virtual Machine` -> `Output`
 
 ---
 
-## 2. Dosya Yapısı ve İşlevler
+## 2. Sistem Analizi ve Dosya İşlevleri
 
-Aşağıda projeyi oluşturan temel dosyalar, görevleri ve içerdikleri kritik fonksiyonlar açıklanmıştır.
+Aşağıda derleyiciyi oluşturan modüller, kabul ettikleri kurallar (Valid Input) ve hata durumları (Invalid Input) ile birlikte detaylandırılmıştır.
 
 ### A. `minic.l` (Lexical Analyzer / Lexer)
-**Görevi:** Kaynak kodunu (text) okur ve anlamlı parçalara (**Token**) ayırır. Flex aracı tarafından C koduna (`lex.yy.c`) çevrilir.
+**Görevi:** Kaynak kodu karakter dizisi olarak okur ve Regex kurallarına göre anlamlı parçalara (**Token**) ayırır. Flex kullanılarak `lex.yy.c` dosyasına derlenir.
 
-* **Tanımlamalar (Definitions):**
-    * `DIGIT`, `LETTER`: Sayı ve harf kalıpları.
-    * `{NUMBER}`: Sayıları yakalar, `atoi()` ile integer'a çevirir.
-    * `{IDENTIFIER}`: Değişken isimlerini yakalar, `strdup()` ile kopyalar.
-* **Kurallar (Rules):**
-    * `if`, `while`, `int`, `print` gibi anahtar kelimeleri tanır.
-    * `+`, `-`, `*`, `/`, `=`, `==` gibi operatörleri tanır.
+* **Sözdizimi Kuralları (Syntax Definitions):**
+    * **Değişkenler (`IDENTIFIER`):** Harf ile başlar, harf veya rakam ile devam eder (`[a-zA-Z_][a-zA-Z0-9]*`).
+    * **Sayılar (`NUMBER`):** Sadece tam sayılar kabul edilir (`[0-9]+`).
+    * **Operatörler:** `+`, `-`, `*`, `/`, `=`, `==`, `<`, `>`.
+    * **Yorumlar:** Boşluklar (`\t`, `\n`) yutulur, yorum satırı desteği yoktur.
 
-### B. `parser.y` (Syntax Analyzer / Parser)
-**Görevi:** Dilin gramer kurallarını belirler. Token'ların doğru sırada gelip gelmediğini denetler ve AST (Soyut Sözdizimi Ağacı) oluşturur. Bison aracı tarafından C koduna (`parser.tab.c`) çevrilir.
+#### Kabul Edilen Girdi (Valid Input)
+* `int counter = 100;` -> Lexer bunu `TOKEN_INT`, `TOKEN_ID`, `TOKEN_ASSIGN`, `TOKEN_NUMBER`, `TOKEN_SEMICOLON` olarak parçalar.
 
-* **Öncelik Tanımları (`%left`):**
-    * İşlem önceliğini belirler. Çarpma (`*`, `/`), toplama (`+`, `-`) işleminden daha yüksek önceliğe sahiptir.
-* **Gramer Kuralları:**
-    * `program`: Kodun başlangıç noktasıdır.
-    * `statements`: Kod satırlarını birbirine bağlar (Recursion).
-    * `statement`: Atama, `if`, `while` ve `print` yapılarını tanımlar.
-    * `expression`: Matematiksel işlemleri tanımlar.
-
-### C. `ast.c` / `ast.h` (Abstract Syntax Tree)
-**Görevi:** Kodun hafızadaki ağaç yapısını oluşturan veri modelidir. Parser, kuralları işlerken buradaki fonksiyonları çağırır.
-
-* **`create_node(NodeType type)`:** Bellekte yeni bir düğüm için yer ayırır (`malloc`).
-* **`create_const(int value)`:** Sabit sayı düğümü oluşturur (`NODE_CONSTANT`).
-* **`create_var(char* name)`:** Değişken düğümü oluşturur (`NODE_VAR`).
-* **`create_binary_op(...)`:** İki dallı işlem düğümü oluşturur (`+`, `-`, `*` vb.).
-* **`create_assign(...)`:** Atama düğümü oluşturur (`NODE_ASSIGN`).
-* **`create_if` / `create_while`:** Kontrol yapılarını oluşturur (Koşul + Gövde).
-
-### D. `codegen.c` / `codegen.h` (Code Generator & VM)
-**Görevi:** Projenin motorudur. AST'yi bytecode'a çevirir ve çalıştırır.
-
-**1. Sembol Tablosu (Symbol Table):**
-* **`get_symbol_address(char* name)`:** Değişken ismini alır, ona hafızada bir adres (index) atar. Eğer değişken daha önce varsa kayıtlı adresini döndürür.
-
-**2. Kod Üretimi (Code Generation):**
-* **`emit(OpCode op, int arg)`:** Üretilen komutu kod dizisine (`code[]`) yazar.
-* **`gen(ASTNode* node)`:** Ağacı (AST) recursive olarak gezer ve VM komutları üretir.
-    * **Backpatching:** `if` ve `while` yapılarında, atlama (jump) adresleri sonradan belli olacağı için, `gen` fonksiyonu önce boşluk bırakır, blok bitince geri dönüp adresi doldurur.
-
-**3. Sanal Makine (Virtual Machine):**
-* **`run_vm()`:** Üretilen kodları çalıştırır.
-    * **Stack:** Tüm işlemler (toplama, atama vb.) bir yığın üzerinde yapılır.
-    * **Fetch-Decode-Execute:** `pc` (program counter) ile sıradaki komutu alır ve `switch-case` ile işler.
-    * **Komutlar:** `OP_PUSH`, `OP_LOAD`, `OP_STORE`, `OP_ADD`, `OP_PRINT`, `OP_JMP` vb.
+#### Kabul Edilmeyen Girdi (Invalid Input)
+* **Bilinmeyen Karakterler:** Dilin alfabesinde olmayan karakterler hata verir.
+    * *Girdi:* `int $var;`
+    * *Sonuç:* `Unknown character: $` hatası.
+* **Ondalıklı Sayılar:** Dil sadece integer destekler.
+    * *Girdi:* `3.14`
+    * *Sonuç:* Lexer bunu `3` (NUMBER) ve `.` (Unknown) olarak ayırır, hata oluşur.
 
 ---
 
-## 3. Derleme ve Çalıştırma
+### B. `parser.y` (Syntax Analyzer / Parser)
+**Görevi:** Token dizisinin dilin gramer yapısına uygunluğunu denetler. **LALR(1)** algoritması (Bison) kullanılarak analiz yapılır ve **AST** (Soyut Sözdizimi Ağacı) oluşturulur.
 
-Projeyi derlemek ve test etmek için `Makefile` kullanılır.
+* **Çalışma Mantığı:**
+    * Lexer'dan `yylex()` aracılığıyla token ister.
+    * Token'lar gramer kurallarına (`program`, `statements`, `expression`) uyuyorsa `ast.c` fonksiyonlarını çağırarak ağaç düğümlerini oluşturur.
 
-1.  **Derleme:**
-    ```bash
-    make
-    ```
-    *(Bu komut flex, bison ve gcc'yi çalıştırarak `minic_compiler` dosyasını üretir.)*
+* **İşlem Önceliği (Precedence):**
+    * `%left` tanımları ile çarpma/bölme işlemlerine, toplama/çıkarma işlemlerinden daha yüksek öncelik verilmiştir.
 
-2.  **Çalıştırma:**
-    ```bash
-    ./minic_compiler < final_test.mc
-    ```
-    *(Test dosyasını okur ve sonuçları terminale basar.)*
+#### Kabul Edilen Girdi (Valid Input)
+* **Öncelik Testi:** `a + b * c`
+    * *Sonuç:* AST'de çarpma işlemi daha derine yerleştirilir: `a + (b * c)`.
+* **Blok Yapısı:** `if (x > 0) { print(x); }`
+    * *Sonuç:* `if` ve `while` blokları süslü parantez `{ }` gerektirir.
 
-3.  **Temizleme:**
-    ```bash
-    make clean
-    ```
+#### Kabul Edilmeyen Girdi (Invalid Input)
+* **Sözdizimi Hatası:** Eksik noktalı virgül veya hatalı parantezleme.
+    * *Girdi:* `if a == 10 { }` (Parantez eksik)
+    * *Sonuç:* `syntax error`.
+    * *Girdi:* `x = 5` (Noktalı virgül eksik)
+    * *Sonuç:* `syntax error`.
+
+---
+
+### C. `codegen.c` (Code Generation & Target Code)
+**Görevi:** Oluşturulan AST'yi (Soyut Sözdizimi Ağacı) dolaşarak hedef makine kodunu üretir.
+
+* **Hedef Kod (Target Code):** **Yığın Tabanlı Sanal Makine (Stack-Based VM) Bytecode**.
+    * *Neden Stack-Based?* Register allocation (yazmaç atama) karmaşıklığını ortadan kaldırmak ve kod üretimini basitleştirmek için tercih edilmiştir. Tüm işlemler yığın (stack) üzerinde gerçekleşir.
+
+* **Kod Üretim Tekniği:**
+    * **Post-Order Traversal:** Ağaç gezilerek önce operandlar (sayılar/değişkenler) yığına atılır (`PUSH/LOAD`), sonra operatör (`ADD/SUB`) uygulanır.
+    * **Backpatching:** `if` ve `while` yapılarında, atlama (`JMP`, `JZ`) adresleri kod üretimi sırasında henüz bilinmediği için, önce yer tutucu atanır, blok tamamlanınca adres geri dönülüp güncellenir.
+
+#### Üretilen Kod Örneği
+* *Kaynak:* `a = 10 + 20;`
+* *Bytecode:*
+    1. `OP_PUSH 10`
+    2. `OP_PUSH 20`
+    3. `OP_ADD`
+    4. `OP_STORE 0` (a değişkeninin adresi)
+
+---
+
+### D. `ast.c` / `ast.h` (Veri Modeli)
+**Görevi:** Parser'ın oluşturduğu ağaç yapısını bellekte tutan yardımcı modüldür.
+* `create_binary_op`: Matematiksel işlemler için.
+* `create_if` / `create_while`: Kontrol akışı düğümleri için.
