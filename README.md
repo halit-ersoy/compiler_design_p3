@@ -1,136 +1,91 @@
-# ============================================================
-# Project 3: Semantic Analysis & Code Generation (MiniC Compiler)
-# ============================================================
+# MiniC Derleyicisi (Compiler Design Project)
 
-# Course        : Compiler Design
-# Student Name  : Halit ERSOY
-# Student ID    : 22120205022
+**Geliştirici:** Halit ERSOY  
+**Ders:** Compiler Design  
+**Proje:** Semantic Analysis & Code Generation
 
-# ------------------------------------------------------------
-# 1. Project Overview
-# ------------------------------------------------------------
-# This project is the final phase of the MiniC Compiler.
-# It extends Project 1 (Lexer) and Project 2 (Parser) by adding:
-#   - Semantic Analysis
-#   - Code Generation
-#   - Execution on a custom Stack-Based Virtual Machine
-#
-# Pipeline:
-#   Source Code
-#       → Lexer (Flex)
-#       → Parser (Bison)
-#       → AST
-#       → Semantic Analysis + Symbol Table
-#       → Bytecode Generation
-#       → Virtual Machine Execution
-#       → Output
+---
 
-# ------------------------------------------------------------
-# 2. Key Features
-# ------------------------------------------------------------
-# Supported:
-#   - int variables
-#   - Assignments
-#   - Arithmetic (+,-,*,/)
-#   - Comparisons (>,<,==)
-#   - Control Flow:
-#       * if
-#       * while
-#   - print() function
-#   - Stack-Based Virtual Machine (VM)
+## 1. Proje Özeti
+Bu proje, **MiniC** adında basitleştirilmiş bir C dili için yazılmış uçtan uca bir derleyicidir. Kaynak kodu okur, analiz eder ve kendi geliştirdiğim **Yığın Tabanlı Sanal Makine (Stack-Based VM)** üzerinde çalışan bytecode üretip çalıştırır.
 
-# ------------------------------------------------------------
-# 3. Project Structure
-# ------------------------------------------------------------
-# Files:
-#   minic.l        → Flex lexer
-#   parser.y       → Bison parser + AST
-#   ast.h / ast.c  → AST definitions
-#   codegen.h / codegen.c → Symbol Table + Code Generator + VM
-#   Makefile       → Build automation
-#   final_test.mc  → Comprehensive MiniC test program
+**Akış Şeması:**
+`Source Code` -> `Lexer` -> `Parser` -> `AST` -> `Code Generator` -> `Virtual Machine` -> `Output`
 
-# ------------------------------------------------------------
-# 4. Compiler Architecture (Data Flow)
-# ------------------------------------------------------------
-# [Source Code]
-#     |
-#     v
-# [Flex Lexer]  → Tokens
-#     |
-#     v
-# [Bison Parser] → AST
-#     |
-#     v
-# [Code Generator] → Symbol Table + Bytecode
-#     |
-#     v
-# [Virtual Machine] → Execution + Output
+---
 
-# ------------------------------------------------------------
-# 5. Instruction Set Architecture (ISA)
-# ------------------------------------------------------------
-# Stack Machine Opcodes:
-#   OP_PUSH value      : push integer constant
-#   OP_LOAD addr       : push value at memory[addr]
-#   OP_STORE addr      : pop and store into memory[addr]
-#   OP_ADD             : add
-#   OP_SUB             : subtract
-#   OP_MUL             : multiply
-#   OP_DIV             : divide
-#   OP_GT/LT/EQ        : comparison (1 or 0)
-#   OP_JZ addr         : jump-if-zero
-#   OP_JMP addr        : unconditional jump
-#   OP_PRINT           : pop and print
-#   OP_HALT            : stop execution
+## 2. Dosya Yapısı ve İşlevler
 
-# ------------------------------------------------------------
-# 6. Build & Run Instructions
-# ------------------------------------------------------------
+Aşağıda projeyi oluşturan temel dosyalar, görevleri ve içerdikleri kritik fonksiyonlar açıklanmıştır.
 
-# Build command:
-build:
-	@echo "Building MiniC Compiler..."
-	flex minic.l
-	bison -d parser.y
-	gcc -o minic_compiler lex.yy.c parser.tab.c ast.c codegen.c -lfl
-	@echo "Build complete."
+### A. `minic.l` (Lexical Analyzer / Lexer)
+**Görevi:** Kaynak kodunu (text) okur ve anlamlı parçalara (**Token**) ayırır. Flex aracı tarafından C koduna (`lex.yy.c`) çevrilir.
 
-# Run command:
-run:
-	@echo "Running final_test.mc..."
-	./minic_compiler < final_test.mc
+* **Tanımlamalar (Definitions):**
+    * `DIGIT`, `LETTER`: Sayı ve harf kalıpları.
+    * `{NUMBER}`: Sayıları yakalar, `atoi()` ile integer'a çevirir.
+    * `{IDENTIFIER}`: Değişken isimlerini yakalar, `strdup()` ile kopyalar.
+* **Kurallar (Rules):**
+    * `if`, `while`, `int`, `print` gibi anahtar kelimeleri tanır.
+    * `+`, `-`, `*`, `/`, `=`, `==` gibi operatörleri tanır.
 
-# Clean command:
-clean:
-	@echo "Cleaning project..."
-	rm -f minic_compiler lex.yy.c parser.tab.c parser.tab.h
-	@echo "Clean complete."
+### B. `parser.y` (Syntax Analyzer / Parser)
+**Görevi:** Dilin gramer kurallarını belirler. Token'ların doğru sırada gelip gelmediğini denetler ve AST (Soyut Sözdizimi Ağacı) oluşturur. Bison aracı tarafından C koduna (`parser.tab.c`) çevrilir.
 
-# ------------------------------------------------------------
-# 7. Implementation Details
-# ------------------------------------------------------------
-# Backpatching:
-#   - Used for if/while jumps with unknown target addresses.
-#
-# Symbol Table:
-#   - Maps variable names to memory indices.
-#
-# Virtual Machine:
-#   - Stack-based execution model.
-#   - Simplifies translating AST into bytecode.
+* **Öncelik Tanımları (`%left`):**
+    * İşlem önceliğini belirler. Çarpma (`*`, `/`), toplama (`+`, `-`) işleminden daha yüksek önceliğe sahiptir.
+* **Gramer Kuralları:**
+    * `program`: Kodun başlangıç noktasıdır.
+    * `statements`: Kod satırlarını birbirine bağlar (Recursion).
+    * `statement`: Atama, `if`, `while` ve `print` yapılarını tanımlar.
+    * `expression`: Matematiksel işlemleri tanımlar.
 
-# ------------------------------------------------------------
-# 8. Sample Output
-# ------------------------------------------------------------
-# Program output for final_test.mc:
-#
-# --- PROGRAM OUTPUT ---
-# 10
-# 20
-# 50
-# 111
-# 0
-# 1
-# 2
-# --- END OF PROGRAM ---
+### C. `ast.c` / `ast.h` (Abstract Syntax Tree)
+**Görevi:** Kodun hafızadaki ağaç yapısını oluşturan veri modelidir. Parser, kuralları işlerken buradaki fonksiyonları çağırır.
+
+* **`create_node(NodeType type)`:** Bellekte yeni bir düğüm için yer ayırır (`malloc`).
+* **`create_const(int value)`:** Sabit sayı düğümü oluşturur (`NODE_CONSTANT`).
+* **`create_var(char* name)`:** Değişken düğümü oluşturur (`NODE_VAR`).
+* **`create_binary_op(...)`:** İki dallı işlem düğümü oluşturur (`+`, `-`, `*` vb.).
+* **`create_assign(...)`:** Atama düğümü oluşturur (`NODE_ASSIGN`).
+* **`create_if` / `create_while`:** Kontrol yapılarını oluşturur (Koşul + Gövde).
+
+### D. `codegen.c` / `codegen.h` (Code Generator & VM)
+**Görevi:** Projenin motorudur. AST'yi bytecode'a çevirir ve çalıştırır.
+
+**1. Sembol Tablosu (Symbol Table):**
+* **`get_symbol_address(char* name)`:** Değişken ismini alır, ona hafızada bir adres (index) atar. Eğer değişken daha önce varsa kayıtlı adresini döndürür.
+
+**2. Kod Üretimi (Code Generation):**
+* **`emit(OpCode op, int arg)`:** Üretilen komutu kod dizisine (`code[]`) yazar.
+* **`gen(ASTNode* node)`:** Ağacı (AST) recursive olarak gezer ve VM komutları üretir.
+    * **Backpatching:** `if` ve `while` yapılarında, atlama (jump) adresleri sonradan belli olacağı için, `gen` fonksiyonu önce boşluk bırakır, blok bitince geri dönüp adresi doldurur.
+
+**3. Sanal Makine (Virtual Machine):**
+* **`run_vm()`:** Üretilen kodları çalıştırır.
+    * **Stack:** Tüm işlemler (toplama, atama vb.) bir yığın üzerinde yapılır.
+    * **Fetch-Decode-Execute:** `pc` (program counter) ile sıradaki komutu alır ve `switch-case` ile işler.
+    * **Komutlar:** `OP_PUSH`, `OP_LOAD`, `OP_STORE`, `OP_ADD`, `OP_PRINT`, `OP_JMP` vb.
+
+---
+
+## 3. Derleme ve Çalıştırma
+
+Projeyi derlemek ve test etmek için `Makefile` kullanılır.
+
+1.  **Derleme:**
+    ```bash
+    make
+    ```
+    *(Bu komut flex, bison ve gcc'yi çalıştırarak `minic_compiler` dosyasını üretir.)*
+
+2.  **Çalıştırma:**
+    ```bash
+    ./minic_compiler < final_test.mc
+    ```
+    *(Test dosyasını okur ve sonuçları terminale basar.)*
+
+3.  **Temizleme:**
+    ```bash
+    make clean
+    ```
